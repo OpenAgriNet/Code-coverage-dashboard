@@ -64,6 +64,7 @@ def test_analyse_reports_a_failed_clone_readably(monkeypatch):
     def fake_run(cmd, **kw):
         raise a.subprocess.CalledProcessError(128, cmd, stderr=b"fatal: could not read Username for 'https://github.com': terminal prompts disabled")
     monkeypatch.setattr(a.subprocess, 'run', fake_run)
+    monkeypatch.delenv('GH_TOKEN', raising=False)
     import pytest
     with pytest.raises(RuntimeError, match='^private repository: not analysed'):
         a.analyse('infra-automation', 'main')
@@ -108,3 +109,45 @@ def test_oversized_env_file_is_not_read(tmp_path, monkeypatch):
 def test_terraform_resource_types_are_not_dependencies():
     raw = {'dependencies': [['terraform', 'registry.opentofu.org/hashicorp/aws', '6.62.0'], ['terraform.resource', 'aws_s3_bucket', 'unknown']]}
     assert a.summarize(raw)['dependencies'] == [['terraform', 'registry.opentofu.org/hashicorp/aws', '6.62.0']]
+
+AUTH_FAIL = b"fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+
+def _record_runs(monkeypatch, fail_first=True, fail_second=False):
+    calls = []
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw.get('env') or {}))
+        if cmd[0] == 'git' and ((len(calls) == 1 and fail_first) or (len(calls) == 2 and fail_second)):
+            raise a.subprocess.CalledProcessError(128, cmd, stderr=AUTH_FAIL)
+    monkeypatch.setattr(a.subprocess, 'run', fake_run)
+    return calls
+
+def test_public_repo_is_cloned_without_a_token(monkeypatch, tmp_path):
+    monkeypatch.setenv('GH_TOKEN', 'secret-token')
+    calls = _record_runs(monkeypatch, fail_first=False)
+    a.clone('x', 'main', str(tmp_path / 'src'), a.child_env())
+    assert len(calls) == 1 and not any('secret' in v for v in calls[0][1].values())
+
+def test_private_repo_is_retried_with_the_token_only_for_git(monkeypatch, tmp_path):
+    monkeypatch.setenv('GH_TOKEN', 'secret-token')
+    calls = _record_runs(monkeypatch)
+    a.clone('x', 'main', str(tmp_path / 'src'), a.child_env())
+    (cmd1, env1), (cmd2, env2) = calls
+    assert cmd1 == cmd2 and not any('secret-token' in c for c in cmd2)   # not on the command line
+    assert 'GIT_CONFIG_VALUE_0' not in env1 and 'GH_TOKEN' not in env2
+    assert env2['GIT_CONFIG_KEY_0'] == 'http.https://github.com/.extraheader'
+    assert a.base64.b64decode(env2['GIT_CONFIG_VALUE_0'].split()[-1]) == b'x-access-token:secret-token'
+
+def test_token_never_reaches_npx(monkeypatch):
+    monkeypatch.setenv('GH_TOKEN', 'secret-token')
+    calls = _record_runs(monkeypatch)
+    try: a.analyse('x', 'main')
+    except Exception: pass   # the fake npx writes no output file
+    npx = [env for cmd, env in calls if cmd[0] == 'npx']
+    assert npx and not any('GIT_CONFIG' in k or 'secret' in v for env in npx for k, v in env.items())
+
+def test_private_repo_the_token_cannot_reach_is_explained(monkeypatch, tmp_path):
+    monkeypatch.setenv('GH_TOKEN', 'secret-token')
+    _record_runs(monkeypatch, fail_second=True)
+    import pytest
+    with pytest.raises(RuntimeError, match='^private repository: not analysed'):
+        a.clone('x', 'main', str(tmp_path / 'src'), a.child_env())

@@ -1,5 +1,5 @@
 """Run specfy/stack-analyser on a shallow clone and reduce its output."""
-import json, os, subprocess, tempfile
+import base64, json, os, subprocess, tempfile
 from common.github import ORG
 from common.proc import child_env
 from stackinfo import settings
@@ -7,17 +7,32 @@ from stackinfo.sources.composevars import resolve_image_versions
 ANALYSER='@specfy/stack-analyser@1.27.6'
 def clone_error(stderr,branch):
  """A readable reason for a failed git clone."""
- if 'could not read Username' in stderr or 'Authentication failed' in stderr:return 'private repository: not analysed (the analyser clones without a token, so no secret reaches third-party code)'
+ if needs_auth(stderr):return 'private repository: not analysed (no read token, or the token cannot reach this repository)'
  if 'Remote branch' in stderr and 'not found' in stderr:return f'branch {branch} does not exist (an empty repository has no branches)'
  last=stderr.strip().splitlines()[-1] if stderr.strip() else 'git failed'
  return f'could not clone: {last[:150]}'
+def needs_auth(stderr):
+ return 'could not read Username' in stderr or 'Authentication failed' in stderr or 'Repository not found' in stderr
+def token_env(env,token):
+ """env plus an Authorization header for github.com, given to git through GIT_CONFIG_* so the token is not in the
+ command line (visible in ps) nor written to the clone's .git/config. Only the git clone gets this env: npx never does."""
+ basic=base64.b64encode(f'x-access-token:{token}'.encode()).decode()
+ return {**env,'GIT_CONFIG_COUNT':'1','GIT_CONFIG_KEY_0':'http.https://github.com/.extraheader','GIT_CONFIG_VALUE_0':f'AUTHORIZATION: basic {basic}'}
+def clone(repo,branch,src,env):
+ """Shallow clone without a token; a private repo is retried once with GH_TOKEN (the read-only DASHBOARD_READ_TOKEN when set)."""
+ cmd=['git','clone','-q','--depth','1','-b',branch,f'https://github.com/{ORG}/{repo}.git',src]
+ try:subprocess.run(cmd,check=True,timeout=300,env=env,stderr=subprocess.PIPE);return
+ except subprocess.CalledProcessError as e:err=(e.stderr or b'').decode('utf-8','replace')
+ token=os.getenv('GH_TOKEN')
+ if not(needs_auth(err) and token):raise RuntimeError(clone_error(err,branch))
+ try:subprocess.run(cmd,check=True,timeout=300,env=token_env(env,token),stderr=subprocess.PIPE)
+ except subprocess.CalledProcessError as e:raise RuntimeError(clone_error((e.stderr or b'').decode('utf-8','replace'),branch)) from None
 def analyse(repo,branch):
  """Raw stack-analyser output (flat) for a shallow clone of repo@branch."""
  env=child_env()
  with tempfile.TemporaryDirectory() as tmp:
   src=os.path.join(tmp,'src')
-  try:subprocess.run(['git','clone','-q','--depth','1','-b',branch,f'https://github.com/{ORG}/{repo}.git',src],check=True,timeout=300,env=env,stderr=subprocess.PIPE)
-  except subprocess.CalledProcessError as e:raise RuntimeError(clone_error((e.stderr or b'').decode('utf-8','replace'),branch)) from None
+  clone(repo,branch,src,env)
   # the CLI joins -o onto the working directory, so pass a bare file name
   subprocess.run(['npx','--yes',ANALYSER,src,'--flat','-o','out.json'],cwd=tmp,check=True,timeout=600,stdout=subprocess.DEVNULL,env=env)
   with open(os.path.join(tmp,'out.json'),encoding='utf-8') as f:raw=json.load(f)

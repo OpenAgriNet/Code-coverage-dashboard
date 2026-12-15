@@ -230,7 +230,7 @@ The coverage and security badges are loaded live by the browser, so they are alw
 | `CODECOV_TOKEN` | Codecov API reads (public repos also work without it) |
 | `DPG_QUERY_TOKEN` | **Needed for the default config.** A token that can read the organization's custom properties, used only for the `props.` repository search. Without it the refresh stops with an error (see *Choosing repositories*) |
 | `DPG_PROJECT_TOKEN` | Optional. Only for a `project` source. Reads an org project board to discover repos. Classic token with `read:project`, or fine-grained with Organization → Projects: read |
-| `DASHBOARD_READ_TOKEN` | Optional. Read-only token for private repos listed under `repositories`. Fine-grained, OpenAgriNet, only those repos; Metadata, Contents, Actions and Pull requests: read (Dependabot alerts: read for alerts). Used instead of the built-in token when set. Whatever it reads is published on the public dashboard. The stack/license step still clones without a token, so private repos show "not analysed" there |
+| `DASHBOARD_READ_TOKEN` | Optional. Read-only token for private repos listed under `repositories`. Fine-grained, OpenAgriNet, only those repos; Metadata, Contents, Actions and Pull requests: read (Dependabot alerts: read for alerts). Used instead of the built-in token when set. Whatever it reads is published on the public dashboard. The stack/license step clones public repos without a token; a private repo is cloned with this token, passed only to `git clone` (not on its command line, not saved in the clone, never given to `npx`) |
 
 The workflow's built-in `GITHUB_TOKEN` is enough for public repositories' branches, workflow runs and artifacts.
 
