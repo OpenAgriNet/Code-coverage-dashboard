@@ -16,7 +16,8 @@
     { "name": "experience-ui" },
     { "name": "experience-api" },
     { "name": "discovery-service" },
-    { "name": "oan-dpg-observability" }
+    { "name": "oan-dpg-observability" },
+    { "name": "knowledge-provider" }
   ],
 
   "branches": {
