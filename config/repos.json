@@ -11,7 +11,13 @@
 
   "exclude": ["engineering-tracker", "Code-coverage-dashboard", "infra-automation", "network-specs", "protocol-specifications-v2"],
 
-  "repositories": [],
+  "repositories": [
+    { "name": "decision-support-system" },
+    { "name": "experience-ui" },
+    { "name": "experience-api" },
+    { "name": "discovery-service" },
+    { "name": "oan-dpg-observability" }
+  ],
 
   "branches": {
     "development": "^(dev|develop|development)$"

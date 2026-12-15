@@ -52,7 +52,7 @@ jobs:
       - run: python -m pip install requests 'urllib3>=2.1'
       - name: Aggregate existing artifacts (does not run tests)
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DASHBOARD_READ_TOKEN || github.token }}
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
           DPG_PROJECT_TOKEN: ${{ secrets.DPG_PROJECT_TOKEN }}
           DPG_QUERY_TOKEN: ${{ secrets.DPG_QUERY_TOKEN }}
@@ -70,7 +70,7 @@ jobs:
       - name: Stack, dependencies and licenses (stack-analyser + deps.dev + osv-scanner)
         continue-on-error: true  # keep the coverage refresh even if this step fails
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DASHBOARD_READ_TOKEN || github.token }}
           DPG_PROJECT_TOKEN: ${{ secrets.DPG_PROJECT_TOKEN }}
           DPG_QUERY_TOKEN: ${{ secrets.DPG_QUERY_TOKEN }}
           GITHUB_ORG: OpenAgriNet
